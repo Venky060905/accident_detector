@@ -13,6 +13,24 @@ Results are **suggestions for human review, not confirmed accidents**.
 4. You get one playable, downloadable clip per accident, with the accident time and clip length.
    If nothing is found it says "No accident detected." and creates no clip.
 
+## Example result
+
+Input: a 29.6 s CCTV clip of a road crash (a motorcycle goes down at about 15 s).
+Output: one clip, **00:00:10 - 00:00:20 (10 seconds)**, accident time **00:00:15**, rated
+*possible (needs review)*. The frames below come from the generated clip.
+
+| Before the accident (video 13 s) | Impact (video 15 s) | Aftermath (video 17 s) |
+|---|---|---|
+| ![before](docs/results/1-before-accident.jpg) | ![impact](docs/results/2-impact.jpg) | ![aftermath](docs/results/3-aftermath.jpg) |
+
+- No circle is drawn before the accident.
+- The red circle encloses the fallen rider and motorcycle, the contact point and the nearby vehicles.
+  The system could not tell which vehicle caused the crash, so it marked the whole scene and blamed none.
+- The circle stays on the crash site for the rest of the clip.
+
+The source footage is a road-safety video from Cyberabad Traffic Police. It is used here only as a test
+example and is not included in this repository (only these three frames are).
+
 ## Requirements
 
 - Windows, macOS or Linux, **Python 3.11**
