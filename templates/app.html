@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI Accident Detector</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b1220; --card: #111a2e; --line: #22304d; --text: #e8eefb; --muted: #94a3c0;
+      --accent: #3b82f6; --accent-2: #2563eb; --orange: #ff8c00; --ok: #22c55e; --warn: #f59e0b; --bad: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: radial-gradient(1200px 600px at 50% -200px, #16233f 0%, var(--bg) 60%) fixed;
+           color: var(--text); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    .wrap { max-width: 920px; margin: 0 auto; padding: 40px 20px 64px; display: grid; gap: 20px; }
+    header h1 { margin: 0 0 6px; font-size: clamp(26px, 5vw, 36px); letter-spacing: -.02em; }
+    header h1 span { color: var(--orange); }
+    header p { margin: 0; color: var(--muted); max-width: 640px; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 22px; }
+    .card h2 { margin: 0 0 4px; font-size: 18px; }
+    .hint { color: var(--muted); font-size: 14px; margin: 0; }
+    .hidden { display: none !important; }
+
+    /* upload */
+    .drop { margin-top: 16px; border: 2px dashed #2f4169; border-radius: 12px; padding: 38px 16px; text-align: center;
+            cursor: pointer; transition: border-color .15s, background .15s; }
+    .drop:hover, .drop.over, .drop:focus-visible { border-color: var(--accent); background: #0f1a33; outline: none; }
+    .drop strong { display: block; font-size: 17px; margin-bottom: 4px; }
+    .drop svg { width: 44px; height: 44px; color: var(--accent); margin-bottom: 8px; }
+    .file { margin-top: 16px; display: flex; align-items: center; gap: 14px; padding: 14px 16px; background: #0d1629;
+            border: 1px solid var(--line); border-radius: 12px; }
+    .file .name { font-weight: 600; word-break: break-all; }
+    .file .meta { color: var(--muted); font-size: 14px; }
+    .file .grow { flex: 1; min-width: 0; }
+    .link { background: none; border: 0; color: #8db8ff; cursor: pointer; font: inherit; padding: 4px 6px; border-radius: 6px; }
+    .link:hover { text-decoration: underline; }
+    .link:disabled { color: #566486; cursor: not-allowed; text-decoration: none; }
+
+    /* settings */
+    .settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 14px; }
+    .setting { background: #0d1629; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+    .setting dt { color: var(--muted); font-size: 12px; margin: 0; }
+    .setting dd { margin: 2px 0 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+    dl { margin: 0; }
+
+    /* action */
+    .action { text-align: center; }
+    .btn { width: 100%; max-width: 420px; padding: 16px 24px; font-size: 18px; font-weight: 650; color: #fff; border: 0;
+           border-radius: 12px; cursor: pointer; background: linear-gradient(180deg, var(--accent), var(--accent-2));
+           box-shadow: 0 8px 24px rgba(37, 99, 235, .35); transition: transform .08s, filter .15s; }
+    .btn:hover:not(:disabled) { filter: brightness(1.08); }
+    .btn:active:not(:disabled) { transform: translateY(1px); }
+    .btn:disabled { background: #2a3858; box-shadow: none; color: #8391b0; cursor: not-allowed; }
+    .btn.secondary { background: #1b2742; box-shadow: none; max-width: 260px; font-size: 15px; padding: 11px 18px; }
+    .btn.download { width: auto; max-width: none; font-size: 15px; padding: 11px 20px; text-decoration: none; display: inline-block; }
+
+    /* alerts */
+    .alert { padding: 12px 16px; border-radius: 10px; border: 1px solid; font-size: 15px; }
+    .alert.error { background: #2d141b; border-color: #7a2535; color: #ffb7c2; }
+
+    /* progress */
+    ol.steps { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 4px; }
+    ol.steps li { display: flex; align-items: center; gap: 12px; padding: 9px 4px; color: #6f7f9f; }
+    ol.steps li .dot { width: 24px; height: 24px; border-radius: 50%; border: 2px solid #34456b; display: grid; place-items: center;
+                       flex: none; font-size: 13px; }
+    ol.steps li.done { color: var(--text); } ol.steps li.done .dot { background: var(--ok); border-color: var(--ok); color: #05210f; }
+    ol.steps li.active { color: var(--text); font-weight: 600; }
+    ol.steps li.active .dot { border-color: var(--accent); border-top-color: transparent; animation: spin .9s linear infinite; }
+    ol.steps li.failed { color: #ffb7c2; } ol.steps li.failed .dot { border-color: var(--bad); }
+    .bar { height: 8px; background: #0d1629; border-radius: 99px; overflow: hidden; margin-top: 16px; border: 1px solid var(--line); }
+    .bar > i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+    .bar.indeterminate > i { width: 35%; animation: slide 1.3s ease-in-out infinite; }
+    .pct { color: var(--muted); font-size: 13px; margin-top: 6px; min-height: 1.2em; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @keyframes slide { 0% { margin-left: -35%; } 100% { margin-left: 100%; } }
+    @media (prefers-reduced-motion: reduce) { * { animation-duration: 2.5s !important; } }
+
+    /* result */
+    .verdict { display: flex; gap: 14px; align-items: flex-start; padding: 16px 18px; border-radius: 12px; border: 1px solid; margin: 14px 0; }
+    .verdict h3 { margin: 0; font-size: 20px; } .verdict p { margin: 2px 0 0; color: #c8d3ea; font-size: 15px; }
+    .verdict.none { background: #0f2a1c; border-color: #1f6a3f; }
+    .verdict.possible { background: #2b2108; border-color: #8a6511; }
+    .verdict.likely { background: #301410; border-color: #9a3a22; }
+    .verdict .icon { font-size: 26px; line-height: 1; }
+    ul.events { margin: 10px 0 0; padding-left: 20px; color: #c8d3ea; font-size: 15px; }
+    video { width: 100%; max-height: 70vh; background: #000; border-radius: 12px; display: block; }
+    .clip { border: 1px solid var(--line); background: #0d1629; border-radius: 14px; padding: 16px; margin-top: 16px; }
+    .clip h3 { margin: 0; font-size: 18px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .badge { font-size: 12px; font-weight: 650; padding: 2px 9px; border-radius: 99px; border: 1px solid; }
+    .badge.likely { color: #ffb4a3; border-color: #9a3a22; background: #301410; }
+    .badge.possible { color: #ffd27a; border-color: #8a6511; background: #2b2108; }
+    .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px 16px; margin: 12px 0; }
+    .facts div span { display: block; color: var(--muted); font-size: 12px; }
+    .facts div b { font-variant-numeric: tabular-nums; }
+    .row { display: flex; gap: 14px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-top: 12px; }
+    .muted { color: var(--muted); font-size: 14px; }
+    footer { text-align: center; color: #5f6f90; font-size: 13px; }
+    .sr { position: absolute; left: -9999px; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1>AI <span>Accident</span> Detector</h1>
+    <p>Upload CCTV footage to automatically identify road accidents and highlight their locations.</p>
+  </header>
+
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for category, message in messages %}<div class="alert error" role="alert">{{ message }}</div>{% endfor %}
+  {% endwith %}
+
+  <!-- 1. Upload -->
+  <section class="card" id="upload-card" aria-labelledby="upload-title">
+    <h2 id="upload-title">Upload CCTV Video</h2>
+    <p class="hint">Supported formats: {{ formats }} &middot; up to {{ max_upload }}</p>
+
+    <div id="drop" class="drop" role="button" tabindex="0" aria-label="Choose a video file">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/></svg>
+      <strong>Choose a video or drop it here</strong>
+      <span class="hint">MP4, AVI or MOV</span>
+    </div>
+    <input id="file" class="sr" type="file" accept=".mp4,.avi,.mov,video/mp4,video/x-msvideo,video/quicktime" tabindex="-1">
+
+    <div id="chosen" class="file hidden">
+      <div class="grow"><div class="name" id="file-name"></div><div class="meta" id="file-size"></div></div>
+      <button class="link" id="replace" type="button">Replace</button>
+      <button class="link" id="remove" type="button">Remove</button>
+    </div>
+    <div id="file-error" class="alert error hidden" role="alert" style="margin-top:14px"></div>
+  </section>
+
+  <!-- 2. Settings (read-only, from the backend configuration) -->
+  <section class="card" aria-labelledby="settings-title">
+    <h2 id="settings-title">Processing Settings</h2>
+    <p class="hint">Current defaults. These cannot be changed here.</p>
+    <dl class="settings">
+      {% for s in settings %}
+      <div class="setting"><dt>{{ s.label }}</dt><dd>{{ s.value }}</dd></div>
+      {% endfor %}
+    </dl>
+  </section>
+
+  <!-- 3. Action -->
+  <section class="action">
+    <button class="btn" id="detect" type="button" disabled>Detect Accident</button>
+    <div id="detect-hint" class="muted" style="margin-top:10px">Choose a video to begin.</div>
+  </section>
+
+  <!-- 4. Progress -->
+  <section class="card hidden" id="progress-card" aria-labelledby="progress-title">
+    <h2 id="progress-title">Processing</h2>
+    <p class="hint" id="progress-note">This can take a few minutes for long videos. Please keep this page open.</p>
+    <ol class="steps" id="steps" aria-live="polite"></ol>
+    <div class="bar indeterminate" id="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+    <div class="pct" id="pct"></div>
+    <div id="run-error" class="alert error hidden" role="alert" style="margin-top:14px"></div>
+    <div id="retry-row" class="row hidden" style="justify-content:center"><button class="btn secondary" id="retry" type="button">Try again</button></div>
+  </section>
+
+  <!-- 5. Result: one clip per accident -->
+  <section class="card hidden" id="result-card" aria-labelledby="result-title">
+    <h2 id="result-title">Result</h2>
+    <div id="verdict" class="verdict"><div class="icon" id="v-icon"></div>
+      <div><h3 id="v-head"></h3><p id="v-detail"></p></div></div>
+    <div id="clips"></div>
+    <div class="row" style="justify-content:flex-end"><button class="link" id="again" type="button">Check another video</button></div>
+  </section>
+
+  <footer>Results are suggestions for human review, not confirmed accidents.</footer>
+</div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const el = { drop: $('drop'), file: $('file'), chosen: $('chosen'), name: $('file-name'), size: $('file-size'),
+    fileError: $('file-error'), detect: $('detect'), hint: $('detect-hint'), progress: $('progress-card'),
+    steps: $('steps'), bar: $('bar'), pct: $('pct'), runError: $('run-error'), retry: $('retry-row'),
+    result: $('result-card'), verdict: $('verdict') };
+  const ALLOWED = ['.mp4', '.avi', '.mov'];
+  let chosen = null, busy = false, videoId = null, timer = null;
+
+  const fmtSize = (n) => n < 1024 ** 2 ? (n / 1024).toFixed(0) + ' KB' : n < 1024 ** 3 ? (n / 1024 ** 2).toFixed(1) + ' MB' : (n / 1024 ** 3).toFixed(2) + ' GB';
+  const fmtTime = (s) => { s = Math.floor(s || 0); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+    return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
+  const show = (e, on = true) => e.classList.toggle('hidden', !on);
+
+  function setFile(f) {
+    el.fileError.classList.add('hidden');
+    if (!f) { chosen = null; show(el.chosen, false); show(el.drop, true); el.file.value = ''; syncButton(); return; }
+    const ext = '.' + f.name.split('.').pop().toLowerCase();
+    if (!ALLOWED.includes(ext)) { err(el.fileError, 'That file type is not supported. Please choose an MP4, AVI or MOV video.'); return; }
+    chosen = f; videoId = null;
+    el.name.textContent = f.name; el.size.textContent = fmtSize(f.size);
+    show(el.chosen, true); show(el.drop, false); syncButton();
+  }
+  function err(box, msg) { box.textContent = msg; show(box, true); }
+  function syncButton() {
+    el.detect.disabled = busy || !chosen;
+    el.hint.textContent = busy ? 'Working on it...' : chosen ? 'Ready when you are.' : 'Choose a video to begin.';
+    $('replace').disabled = $('remove').disabled = busy;
+  }
+
+  el.drop.addEventListener('click', () => !busy && el.file.click());
+  el.drop.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); el.file.click(); } });
+  ['dragenter', 'dragover'].forEach((t) => el.drop.addEventListener(t, (e) => { e.preventDefault(); el.drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach((t) => el.drop.addEventListener(t, (e) => { e.preventDefault(); el.drop.classList.remove('over'); }));
+  el.drop.addEventListener('drop', (e) => setFile(e.dataTransfer.files[0]));
+  el.file.addEventListener('change', () => setFile(el.file.files[0]));
+  $('replace').addEventListener('click', () => el.file.click());
+  $('remove').addEventListener('click', () => { resetRun(); setFile(null); });
+
+  // ---------- progress display ----------
+  let steps = [];
+  function renderSteps(stageKey, failed) {
+    const idx = steps.findIndex((s) => s.key === stageKey);
+    el.steps.innerHTML = '';
+    steps.forEach((s, i) => {
+      const li = document.createElement('li');
+      const done = stageKey === 'completed' ? true : i < idx;
+      li.className = failed && i === idx ? 'failed' : done ? 'done' : i === idx ? 'active' : '';
+      li.innerHTML = '<span class="dot">' + (done ? '&#10003;' : failed && i === idx ? '!' : '') + '</span><span></span>';
+      li.lastChild.textContent = s.label;
+      el.steps.appendChild(li);
+    });
+  }
+  function setBar(p) {
+    if (p == null) { el.bar.classList.add('indeterminate'); el.bar.firstElementChild.style.width = ''; el.pct.textContent = ''; return; }
+    el.bar.classList.remove('indeterminate');
+    el.bar.firstElementChild.style.width = Math.round(p * 100) + '%';
+    el.bar.setAttribute('aria-valuenow', Math.round(p * 100));
+    el.pct.textContent = Math.round(p * 100) + '%';
+  }
+  function resetRun() {
+    clearInterval(timer); busy = false; show(el.progress, false); show(el.result, false); show(el.runError, false); show(el.retry, false);
+    $('clips').innerHTML = '';
+  }
+  function fail(msg, stageKey) {
+    clearInterval(timer); busy = false; syncButton();
+    renderSteps(stageKey, true); setBar(null); el.bar.classList.remove('indeterminate'); el.bar.firstElementChild.style.width = '0';
+    err(el.runError, msg); show(el.retry, true);
+  }
+
+  // ---------- run ----------
+  async function loadSteps() {
+    if (steps.length) return;
+    try { steps = (await (await fetch('/api/videos/' + videoId + '/status')).json()).steps || []; } catch (_) {}
+    if (!steps.length) steps = ['uploading|Uploading video', 'processing|Processing video', 'detecting|Detecting possible accidents', 'rendering|Generating accident clips', 'completed|Completed'].map((x) => { const [key, label] = x.split('|'); return { key, label }; });
+  }
+
+  function upload(file) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', '/api/upload');
+      xhr.upload.onprogress = (e) => e.lengthComputable && setBar(e.loaded / e.total);
+      xhr.onerror = () => reject(new Error('The upload failed. Please check your connection and try again.'));
+      xhr.onload = () => {
+        let body = {}; try { body = JSON.parse(xhr.responseText); } catch (_) {}
+        xhr.status === 200 ? resolve(body) : reject(new Error(body.error || 'The upload failed (error ' + xhr.status + ').'));
+      };
+      const fd = new FormData(); fd.append('video', file); xhr.send(fd);
+    });
+  }
+
+  async function run() {
+    if (busy || !chosen) return;
+    busy = true; syncButton(); show(el.result, false); show(el.runError, false); show(el.retry, false); show(el.progress, true);
+    steps = ['uploading|Uploading video', 'processing|Processing video', 'detecting|Detecting possible accidents', 'rendering|Generating accident clips', 'completed|Completed']
+      .map((x) => { const [key, label] = x.split('|'); return { key, label }; });
+    renderSteps('uploading'); setBar(0);
+    el.progress.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    try {
+      if (!videoId) { const up = await upload(chosen); videoId = up.id; }
+      renderSteps('processing'); setBar(null);
+      const r = await fetch('/api/videos/' + videoId + '/detect', { method: 'POST' });
+      const body = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(body.error || 'Could not start the detection.');
+    } catch (e) { return fail(e.message, 'uploading'); }
+    timer = setInterval(poll, 1000); poll();
+  }
+
+  async function poll() {
+    let s;
+    try { s = await (await fetch('/api/videos/' + videoId + '/status')).json(); }
+    catch (_) { return; }   // a missed poll is not an error: try again next second
+    if (s.steps && s.steps.length) steps = s.steps;
+    if (s.state === 'running') { renderSteps(s.stage); setBar(s.progress); }
+    else if (s.state === 'failed') { fail(s.error || 'Something went wrong while processing the video.', s.stage); }
+    else if (s.state === 'completed') { clearInterval(timer); busy = false; syncButton(); renderSteps('completed'); setBar(1); showResult(s.result); }
+    else if (s.error) { fail(s.error, 'processing'); }
+  }
+
+  function showResult(r) {
+    const icons = { none: '&#10003;', possible: '&#9888;', likely: '&#9888;' };
+    el.verdict.className = 'verdict ' + r.verdict;
+    $('v-icon').innerHTML = icons[r.verdict];
+    $('v-head').textContent = r.headline;
+    $('v-detail').textContent = r.detail; show($('v-detail'), !!r.detail);
+    const box = $('clips'); box.innerHTML = '';
+    (r.clips || []).forEach((c) => {
+      const d = document.createElement('div'); d.className = 'clip';
+      d.innerHTML = '<h3><span class="t"></span><span class="badge"></span></h3>' +
+        '<div class="facts"><div><span>Accident at</span><b class="at"></b></div>' +
+        '<div><span>Clip</span><b class="rng"></b></div><div><span>Clip length</span><b class="len"></b></div></div>' +
+        '<video controls preload="metadata" playsinline></video>' +
+        '<div class="row"><span class="muted note"></span><a class="btn download" download>Download clip</a></div>';
+      d.querySelector('.t').textContent = c.title;
+      const b = d.querySelector('.badge'); b.textContent = c.level === 'likely' ? 'Likely' : 'Possible (needs review)'; b.classList.add(c.level);
+      d.querySelector('.at').textContent = c.accident_time;
+      d.querySelector('.rng').textContent = c.clip_start + ' \u2013 ' + c.clip_end;
+      d.querySelector('.len').textContent = Math.round(c.duration_seconds) + ' seconds';
+      d.querySelector('.note').textContent = c.note + (c.detections > 1 ? ' (' + c.detections + ' detections of the same incident)' : '');
+      d.querySelector('video').src = c.video_url + '?v=' + Date.now();
+      d.querySelector('a').href = c.download_url;
+      box.appendChild(d);
+    });
+    show(el.result, true); el.result.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  el.detect.addEventListener('click', run);
+  $('retry').addEventListener('click', run);
+  $('again').addEventListener('click', () => { resetRun(); setFile(null); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+  syncButton();
+})();
+</script>
+</body>
+</html>

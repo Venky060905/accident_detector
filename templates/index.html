@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CCTV Accident Detector - Upload</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { margin: 0; font: 15px/1.5 system-ui, sans-serif; background: #0f1623; color: #e6ebf3; }
+    header { padding: 16px 24px; background: #151e2e; border-bottom: 1px solid #243049; }
+    header h1 { margin: 0; font-size: 18px; }
+    header p { margin: 2px 0 0; color: #93a1ba; font-size: 13px; }
+    main { max-width: 960px; margin: 0 auto; padding: 24px; display: grid; gap: 20px; }
+    section { background: #151e2e; border: 1px solid #243049; border-radius: 8px; padding: 20px; }
+    h2 { margin: 0 0 12px; font-size: 16px; }
+    input[type=file] { color: #e6ebf3; }
+    button { background: #3b82f6; color: #fff; border: 0; border-radius: 6px; padding: 8px 16px; font-size: 14px; cursor: pointer; }
+    button:disabled { background: #34425e; cursor: not-allowed; }
+    .msg { padding: 10px 14px; border-radius: 6px; margin-bottom: 12px; }
+    .msg.error { background: #3a1d24; border: 1px solid #7f2a3a; color: #ffb4c0; }
+    .msg.ok { background: #14301f; border: 1px solid #25643d; color: #a8e6bf; }
+    video { width: 100%; max-height: 480px; background: #000; border-radius: 6px; }
+    dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 20px; margin: 12px 0 0; }
+    dt { color: #93a1ba; } dd { margin: 0; }
+    ul { list-style: none; margin: 0; padding: 0; }
+    li { padding: 8px 0; border-top: 1px solid #243049; display: flex; justify-content: space-between; gap: 12px; }
+    li:first-child { border-top: 0; }
+    a { color: #7db3ff; }
+    .muted { color: #93a1ba; }
+    form.inline { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+    input[type=number] { background: #0f1623; color: #e6ebf3; border: 1px solid #243049; border-radius: 4px; padding: 4px 6px; }
+    .frames { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; margin-top: 16px; }
+    .frames a { text-decoration: none; font-size: 12px; text-align: center; }
+    .frames img { width: 100%; height: 90px; object-fit: cover; border-radius: 4px; background: #000; display: block; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>CCTV Accident Detector</h1>
+    <p>Upload a video, extract frames, detect vehicles and look for possible accidents. Results are suggestions for human review, not confirmed accidents.</p>
+  </header>
+  <main>
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}
+        <div class="msg {{ category }}" role="alert">{{ message }}</div>
+      {% endfor %}
+    {% endwith %}
+
+    <section>
+      <h2>Upload a CCTV video</h2>
+      <form id="upload-form" method="post" action="{{ url_for('upload') }}" enctype="multipart/form-data">
+        <input id="video" type="file" name="video" accept=".mp4,.avi,.mov,video/mp4,video/x-msvideo,video/quicktime" required>
+        <button id="submit" type="submit">Upload</button>
+      </form>
+      <p class="muted">Accepted: MP4, AVI, MOV. Large files can take a while to upload; the page will wait.</p>
+    </section>
+
+    {% if selected %}
+    <section>
+      <h2>{{ selected.original_name }}</h2>
+      {% if selected.extension in config.BROWSER_PLAYABLE %}
+        <video controls preload="metadata" src="{{ url_for('serve_file', video_id=selected.id) }}"></video>
+      {% else %}
+        <p class="muted">This browser may not play AVI files. <a href="{{ url_for('serve_file', video_id=selected.id) }}" download>Download the file</a> to watch it.</p>
+      {% endif %}
+      <dl>
+        <dt>Duration</dt><dd>{{ selected.duration_seconds | duration }}</dd>
+        <dt>Resolution</dt><dd>{{ selected.width }} x {{ selected.height }}</dd>
+        <dt>Frame rate</dt><dd>{{ selected.fps }} fps</dd>
+        <dt>Frames</dt><dd>{{ selected.frame_count }}</dd>
+        <dt>Size</dt><dd>{{ selected.size_bytes | filesize }}</dd>
+        <dt>Format</dt><dd>{{ selected.extension[1:] | upper }}</dd>
+        <dt>Uploaded</dt><dd>{{ selected.uploaded_at }}</dd>
+        <dt>Stored as</dt><dd>storage/uploads/{{ selected.stored_name }}</dd>
+      </dl>
+    </section>
+
+    <section>
+      <h2>Frame extraction</h2>
+      <form method="post" action="{{ url_for('process', video_id=selected.id) }}" class="inline">
+        <label>One frame every
+          <input type="number" name="interval" value="{{ summary.interval_seconds if summary else 5 }}" min="0.1" max="3600" step="any" style="width:5em"> seconds</label>
+        <button type="submit">{{ "Process again" if summary else "Process video" }}</button>
+      </form>
+      {% if summary %}
+        <dl>
+          <dt>Status</dt><dd>{{ summary.status | upper }}{% if summary.error %} - {{ summary.error }}{% endif %}</dd>
+          <dt>Video</dt><dd>{{ summary.filename }}</dd>
+          {% if summary.total_frames is defined %}
+          <dt>Duration</dt><dd>{{ summary.duration_seconds | duration }}</dd>
+          <dt>Total frames</dt><dd>{{ summary.total_frames }}</dd>
+          <dt>FPS</dt><dd>{{ summary.fps }}</dd>
+          <dt>Resolution</dt><dd>{{ summary.width }} x {{ summary.height }}</dd>
+          <dt>Format</dt><dd>{{ summary.format }}{% if summary.codec %} ({{ summary.codec }}){% endif %}</dd>
+          {% endif %}
+          <dt>Frames extracted</dt><dd>{{ summary.frames_extracted }} (every {{ summary.interval_seconds }} s)</dd>
+          <dt>Processed</dt><dd>{{ summary.processed_at }} in {{ summary.elapsed_seconds }} s</dd>
+        </dl>
+        {% if summary.frames %}
+        <div class="frames">
+          {% for f in summary.frames[:60] %}
+          <a href="{{ url_for('serve_frame', video_id=selected.id, name=f.filename) }}" target="_blank">
+            <img loading="lazy" src="{{ url_for('serve_frame', video_id=selected.id, name=f.filename) }}" alt="Frame at {{ f.filename[:-4] }}">
+            <span>{{ f.filename[:-4].replace('_', ':') }}</span>
+          </a>
+          {% endfor %}
+        </div>
+        {% if summary.frames | length > 60 %}<p class="muted">Showing the first 60 of {{ summary.frames | length }} frames. All are saved in frames/{{ selected.id }}/.</p>{% endif %}
+        {% endif %}
+      {% endif %}
+    </section>
+
+    <section>
+      <h2>Vehicle detection</h2>
+      <form method="post" action="{{ url_for('detect_vehicles', video_id=selected.id) }}" class="inline" onsubmit="var b=this.querySelector('button');b.disabled=true;b.textContent='Detecting... please wait';">
+        <button type="submit">{{ "Run detection again" if detection else "Detect vehicles" }}</button>
+        <span class="muted">Uses the extracted frames (extracts them first if needed). The first run loads the model and can take a while.</span>
+      </form>
+      {% if detection %}
+        <dl>
+          <dt>Status</dt><dd>{{ detection.status | upper }}{% if detection.error %} - {{ detection.error }}{% endif %}</dd>
+          <dt>Video</dt><dd>{{ detection.filename }}</dd>
+          {% if detection.model_name is defined %}
+          <dt>Model</dt><dd>{{ detection.model_name }} on {{ detection.device }}</dd>
+          <dt>Confidence threshold</dt><dd>{{ detection.confidence_threshold }}</dd>
+          {% endif %}
+          <dt>Frames analysed</dt><dd>{{ detection.frames_analyzed }}</dd>
+          <dt>Total detections</dt><dd>{{ detection.total_detections }} <span class="muted">(summed across frames)</span></dd>
+          <dt>Cars</dt><dd>{{ detection.by_class.car }}</dd>
+          <dt>Motorcycles</dt><dd>{{ detection.by_class.motorcycle }}</dd>
+          <dt>Buses</dt><dd>{{ detection.by_class.bus }}</dd>
+          <dt>Trucks</dt><dd>{{ detection.by_class.truck }}</dd>
+          <dt>Processing time</dt><dd>{{ detection.elapsed_seconds }} s</dd>
+        </dl>
+        <p class="muted">{{ detection.note }}</p>
+        {% if detection.status == "completed" and detection.frames %}
+        <div class="frames">
+          {% for f in detection.frames[:60] %}
+          <a href="{{ url_for('serve_annotated', video_id=selected.id, name=f.filename) }}" target="_blank">
+            <img loading="lazy" src="{{ url_for('serve_annotated', video_id=selected.id, name=f.filename) }}" alt="Annotated frame at {{ f.filename[:-4] }}">
+            <span>{{ f.filename[:-4].replace('_', ':') }} &middot; {{ f.vehicle_count }} detected</span>
+          </a>
+          {% endfor %}
+        </div>
+        {% if detection.frames | length > 60 %}<p class="muted">Showing the first 60 of {{ detection.frames | length }} annotated frames; all are in storage/annotated_frames/{{ selected.id }}/.</p>{% endif %}
+        {% endif %}
+      {% endif %}
+    </section>
+
+    <section>
+      <h2>Accident detection</h2>
+      <form method="post" action="{{ url_for('detect_accidents', video_id=selected.id) }}" class="inline" onsubmit="var b=this.querySelector('button');b.disabled=true;b.textContent='Analysing... this can take a while';">
+        <button type="submit">{{ "Analyse again" if accident else "Detect accidents" }}</button>
+        <span class="muted">Tracks vehicles through the whole video, then checks any suspected collision with a video classifier. Long videos take a long time.</span>
+      </form>
+      {% if accident %}
+        <dl>
+          <dt>Status</dt><dd>{{ accident.status | upper }}{% if accident.error %} - {{ accident.error }}{% endif %}</dd>
+          {% if accident.status == "completed" %}
+          <dt>Accident detected</dt><dd><strong>{{ "YES (likely)" if accident.accident_detected else "NO" }}</strong>{% if not accident.accident_detected and accident.possible_accident %} <span class="muted">- but {{ accident.events | length }} possible event(s) need review</span>{% endif %}</dd>
+          <dt>Events</dt><dd>{{ accident.events | length }}</dd>
+          <dt>Tracked</dt><dd>{{ accident.tracking.frames_sampled }} frames at {{ accident.tracking.sample_fps }} fps ({{ accident.tracking.frames_inferred }} run through YOLO), {{ accident.tracking.tracker_ids_seen }} tracker ids <span class="muted">(ids, not a verified vehicle count)</span></dd>
+          <dt>Classifier</dt><dd>{{ accident.classifier.name or accident.classifier.note or ("unavailable: " ~ accident.classifier.error) }}</dd>
+          <dt>Processing time</dt><dd>{{ accident.elapsed_seconds }} s{% if accident.tracks_reused %} (tracks reused){% endif %}</dd>
+          {% endif %}
+        </dl>
+        {% if accident.events %}
+        <ul>
+          {% for e in accident.events %}
+          <li style="display:block">
+            <strong>{{ e.timestamp }}</strong> &middot; {{ e.level | upper }} &middot; confidence {{ e.confidence }}
+            <div class="muted">motion score {{ e.rule_score }} &middot; classifier {{ e.classifier_score if e.classifier_score is not none else "n/a" }}
+              &middot; segment {{ e.segment.start_seconds | duration }} - {{ e.segment.end_seconds | duration }}
+              &middot; vehicles: {% for v in e.involved_vehicles %}{{ v.label }} #{{ v.track_id }}{% if not loop.last %}, {% endif %}{% endfor %}</div>
+            {% if e.location %}<div class="muted">location: {% if e.location.status == "ok" %}centre ({{ e.location.center[0] | round | int }}, {{ e.location.center[1] | round | int }}) px, radius {{ e.location.radius | round | int }} px, reliability {{ e.location.reliability }}{% else %}<strong>uncertain</strong> - {{ e.location.reason }}{% endif %}</div>{% endif %}
+          </li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+        <details><summary class="muted">Read before trusting these results</summary>
+          <ul>{% for n in accident.notes %}<li style="display:block;border:0;padding:2px 0" class="muted">{{ n }}</li>{% endfor %}</ul>
+        </details>
+      {% endif %}
+    </section>
+
+    {% if accident and accident.status == "completed" and accident.events %}
+    <section>
+      <h2>Accident highlight</h2>
+      <form method="post" action="{{ url_for('highlight_accidents', video_id=selected.id) }}" class="inline" onsubmit="var b=this.querySelector('button');b.disabled=true;b.textContent='Rendering...';">
+        <button type="submit">{{ "Render again" if highlight else "Draw orange circle" }}</button>
+        <label class="muted"><input type="checkbox" name="include_possible" value="1" checked> also mark possible events (labelled, needs review)</label>
+      </form>
+      <p class="muted">Draws a circle only around events from the analysis, only where their location is reliable. Same resolution and frame rate; original audio kept.</p>
+      {% if highlight %}
+        <dl>
+          <dt>Status</dt><dd>{{ highlight.status | upper }}{% if highlight.error %} - {{ highlight.error }}{% endif %}</dd>
+          {% if highlight.status == "completed" %}
+          <dt>Circles drawn</dt><dd>{{ highlight.circles_drawn }} of {{ highlight.events | length }} event(s)</dd>
+          {% if highlight.output %}<dt>Output</dt><dd>{{ highlight.output.width }}x{{ highlight.output.height }} @ {{ highlight.output.fps }} fps, {{ highlight.output.codec }}, {{ highlight.output.size_bytes | filesize }}; circle on {{ highlight.output.frames_with_circle }} of {{ highlight.output.frames_written }} frames</dd>{% endif %}
+          <dt>Time</dt><dd>{{ highlight.elapsed_seconds }} s</dd>
+          {% endif %}
+        </dl>
+        <ul>{% for e in highlight.events %}<li style="display:block">
+          <strong>{{ e.timestamp }}</strong> &middot; {{ e.level | upper }} &middot;
+          {% if e.drawn %}circle {{ e.circle_from }} s - {{ e.circle_to }} s{% else %}<strong>not drawn</strong> - {{ e.skipped }}{% endif %}
+        </li>{% endfor %}</ul>
+        {% if highlight_ready %}<video controls preload="metadata" src="{{ url_for('serve_highlighted', video_id=selected.id) }}"></video>{% endif %}
+      {% endif %}
+    </section>
+    {% endif %}
+    {% endif %}
+
+    <section>
+      <h2>Uploaded videos</h2>
+      {% if videos %}
+      <ul>
+        {% for v in videos %}
+        <li>
+          <a href="{{ url_for('view_video', video_id=v.id) }}">{{ v.original_name }}</a>
+          <span class="muted">{{ v.duration_seconds | duration }} &middot; {{ v.size_bytes | filesize }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+        <p class="muted">No videos uploaded yet.</p>
+      {% endif %}
+    </section>
+  </main>
+  <script>
+    document.getElementById("upload-form").addEventListener("submit", function () {
+      var b = document.getElementById("submit");
+      b.disabled = true; b.textContent = "Uploading...";
+    });
+  </script>
+</body>
+</html>

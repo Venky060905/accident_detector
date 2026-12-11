@@ -1,0 +1,14 @@
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.env
+
+# uploaded CCTV footage and anything generated from it
+storage/*/*
+!storage/*/.gitkeep
+models/
+*.pt
+*.mp4
+*.avi
+*.mov

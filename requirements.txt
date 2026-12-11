@@ -1,0 +1,22 @@
+flask>=3.0,<4.0
+opencv-python-headless>=4.9,<5.0
+
+# Phase 3: vehicle detection. Install CPU PyTorch first (small wheel, no GPU needed):
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+# Ultralytics is installed with --no-deps so it does not pull in the non-headless
+# opencv-python; its other dependencies are listed here:
+#   pip install --no-deps ultralytics
+ultralytics>=8.4,<9.0
+pillow
+pyyaml
+requests
+scipy
+psutil
+polars
+ultralytics-thop
+matplotlib
+
+# tests
+pytest>=8.0
+lap>=0.5.12
+imageio-ffmpeg
